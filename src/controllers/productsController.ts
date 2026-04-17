@@ -1,26 +1,32 @@
 import type { Request, Response } from 'express';
 
-import { BadRequestError, NotFoundError } from '../errors';
+import { NotFoundError } from '../errors';
+import { UserRole } from '../generated/prisma/enums';
 import type {
   CreateProductDto,
   UpdateProductDto,
 } from '../schemas/products.schema';
+import type { AuthUser } from '../types/auth';
 import * as ProductsService from '../services/productsService';
 
 type ProductIdParams = {
   id: string;
 };
 
-export const getProductsList = async (req: Request, res: Response) => {
-  const products = await ProductsService.getProductsList();
+type RequestWithUser = Request & { user?: AuthUser };
+
+export const getProductsList = async (req: RequestWithUser, res: Response) => {
+  const isAdmin = req.user?.role === UserRole.ADMIN;
+  const products = await ProductsService.getProductsList(isAdmin);
   return res.json({ data: products });
 };
 
 export const getProductById = async (
-  req: Request<ProductIdParams>,
+  req: RequestWithUser & Request<ProductIdParams>,
   res: Response,
 ) => {
-  const product = await ProductsService.getProductById(req.params.id);
+  const isAdmin = req.user?.role === UserRole.ADMIN;
+  const product = await ProductsService.getProductById(req.params.id, isAdmin);
 
   if (product === null) {
     return res.status(404).json({ error: 'Product not found' });
@@ -61,15 +67,17 @@ export const deleteProduct = async (
   res: Response,
 ) => {
   try {
-    await ProductsService.deleteProduct(req.params.id);
-    return res.status(204).send();
+    const product = await ProductsService.deleteProduct(req.params.id);
+
+    return res.json({
+      data: {
+        message: 'Product deactivated successfully',
+        product,
+      },
+    });
   } catch (error) {
     if (error instanceof NotFoundError) {
       return res.status(404).json({ error: error.message });
-    }
-
-    if (error instanceof BadRequestError) {
-      return res.status(400).json({ error: error.message });
     }
 
     throw error;

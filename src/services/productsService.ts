@@ -1,18 +1,24 @@
 import prisma from '../lib/prisma';
-import { BadRequestError, NotFoundError } from '../errors';
+import { NotFoundError } from '../errors';
 import type {
   CreateProductDto,
   UpdateProductDto,
 } from '../schemas/products.schema';
 
-export const getProductsList = async () => {
+export const getProductsList = async (isAdmin: boolean) => {
   return prisma.product.findMany({
+    where: isAdmin ? undefined : { isActive: true },
     orderBy: { createdAt: 'desc' },
   });
 };
 
-export const getProductById = async (id: string) => {
-  return prisma.product.findUnique({ where: { id } });
+export const getProductById = async (id: string, isAdmin: boolean) => {
+  return prisma.product.findFirst({
+    where: {
+      id,
+      ...(isAdmin ? {} : { isActive: true }),
+    },
+  });
 };
 
 export const createProduct = async (payload: CreateProductDto) => {
@@ -51,15 +57,13 @@ export const deleteProduct = async (id: string) => {
     throw new NotFoundError('Product not found');
   }
 
-  const linkedOrderItemsCount = await prisma.orderItem.count({
-    where: { productId: id },
+  const archivedProduct = await prisma.product.update({
+    where: { id },
+    data: {
+      isActive: false,
+      stock: 0,
+    },
   });
 
-  if (linkedOrderItemsCount > 0) {
-    throw new BadRequestError(
-      'Cannot delete product because it exists in order history',
-    );
-  }
-
-  await prisma.product.delete({ where: { id } });
+  return archivedProduct;
 };
