@@ -1,5 +1,6 @@
 import prisma from '../lib/prisma';
 import { BadRequestError, NotFoundError } from '../errors';
+import type { Prisma } from '../generated/prisma/client';
 import { OrderStatus, UserRole } from '../generated/prisma/enums';
 import type { CreateOrderDto } from '../schemas/orders.schema';
 
@@ -34,7 +35,7 @@ const canTransition = (current: OrderStatus, next: OrderStatus) => {
 
 export const getOrdersList = async (userId: string, role: UserRole) => {
   return prisma.order.findMany({
-    where: role === 'ADMIN' ? undefined : { userId },
+    where: role === UserRole.ADMIN ? undefined : { userId },
     include: includeOrderDetails,
     orderBy: { createdAt: 'desc' },
   });
@@ -48,7 +49,7 @@ export const getOrderById = async (orderId: string) => {
 };
 
 export const createOrder = async (userId: string, payload: CreateOrderDto) => {
-  return prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     const requestedQuantities = new Map<string, number>();
 
     for (const item of payload.items) {
@@ -146,7 +147,7 @@ export const assertCanViewOrder = (
   role: UserRole,
   orderUserId: string,
 ) => {
-  if (role !== 'ADMIN' && orderUserId !== userId) {
+  if (role !== UserRole.ADMIN && orderUserId !== userId) {
     throw new BadRequestError('You can only view your own orders');
   }
 };
